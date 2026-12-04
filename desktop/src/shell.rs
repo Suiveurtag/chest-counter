@@ -21,7 +21,11 @@ use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_window_state::{AppHandleExt, StateFlags};
 
 use crate::engine::{self, Engine, EngineEvent};
-use crate::{hotkeys, overlay, startup, win, Args};
+use crate::{hotkeys, overlay, startup, Args};
+#[cfg(target_os = "linux")]
+use crate::linux;
+#[cfg(windows)]
+use crate::win;
 
 const TITLE: &str = "Chest Counter Squad";
 const NIGHT: Color = Color(0x0E, 0x0B, 0x1D, 0xFF);
@@ -83,19 +87,24 @@ fn engine_exe() -> PathBuf {
         return PathBuf::from(p);
     }
     let here = std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf)).unwrap_or_default();
-    here.join("engine").join("ChestCounterEngine.exe")
+    let name = if cfg!(windows) { "ChestCounterEngine.exe" } else { "ChestCounterEngine" };
+    here.join("engine").join(name)
 }
 
-pub fn run(args: Args, key: String) -> i32 {
+pub fn run(
+    args: Args,
+    key: String,
+    #[cfg(target_os = "linux")] commands: std::os::unix::net::UnixDatagram,
+) -> i32 {
     let (engine, events) = match Engine::start(&engine_exe(), &args.data_dir) {
         Ok(started) => started,
         Err(message) => {
-            win::error_box(TITLE, &format!("Chest Counter Squad could not start.\n\n{message}"));
+            error_box(TITLE, &format!("Chest Counter Squad could not start.\n\n{message}"));
             return 1;
         }
     };
     let settings = engine.get("api/settings").unwrap_or_else(|_| json!({}));
-    let minimized = args.minimized || settings["startMinimized"].as_bool() == Some(true);
+    let minimized = !args.show && (args.minimized || settings["startMinimized"].as_bool() == Some(true));
     let shell: ShellState = Arc::new(Shell {
         data_dir: args.data_dir,
         key,
@@ -131,7 +140,7 @@ pub fn run(args: Args, key: String) -> i32 {
                 .icon(app.default_window_icon().cloned().expect("bundle icon"))
                 .tooltip(TITLE)
                 .menu(&menu)
-                .show_menu_on_left_click(false)
+                .show_menu_on_left_click(cfg!(target_os = "linux"))
                 .on_tray_icon_event(|tray, event| {
                     if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
                         show_main(tray.app_handle());
@@ -151,12 +160,13 @@ pub fn run(args: Args, key: String) -> i32 {
                 engine::read_events(events, |event| on_engine_event(&h, event));
                 let shell = h.state::<ShellState>();
                 if !shell.quitting.load(Ordering::SeqCst) {
-                    win::error_box(TITLE, "The Chest Counter engine stopped unexpectedly. The application will close.");
+                    error_box(TITLE, "The Chest Counter engine stopped unexpectedly. The application will close.");
                     h.exit(1);
                 }
             });
 
             // A second launch (desktop shortcut, the standby) only asks this one to show itself.
+            #[cfg(windows)]
             if let Some(show) = win::event(&format!(r"Local\{}-show", shell.key)) {
                 let h = handle.clone();
                 std::thread::spawn(move || loop {
@@ -166,6 +176,9 @@ pub fn run(args: Args, key: String) -> i32 {
                     }
                 });
             }
+
+            #[cfg(target_os = "linux")]
+            linux::listen(commands, handle.clone());
 
             queue_refresh(&handle);
             Ok(())
@@ -198,7 +211,7 @@ pub fn run(args: Args, key: String) -> i32 {
         Err(e) => {
             shell.quitting.store(true, Ordering::SeqCst);
             shell.engine.stop();
-            win::error_box(TITLE, &format!("The window could not be created.\n\n{e}"));
+            error_box(TITLE, &format!("The window could not be created.\n\n{e}"));
             return 1;
         }
     };
@@ -326,7 +339,7 @@ pub fn update_overlay(app: &AppHandle, change: impl FnOnce(&mut serde_json::Map<
     });
 }
 
-fn flip_overlay(app: &AppHandle, field: &'static str) {
+pub(crate) fn flip_overlay(app: &AppHandle, field: &'static str) {
     update_overlay(app, move |o| {
         let on = o.get(field).and_then(Value::as_bool).unwrap_or(false);
         o.insert(field.into(), Value::Bool(!on));
@@ -415,7 +428,7 @@ pub fn show_main(app: &AppHandle) {
         Ok(window) => {
             let _ = window.set_focus();
         }
-        Err(e) => win::error_box(TITLE, &format!("The window could not be created.\n\n{e}")),
+        Err(e) => error_box(TITLE, &format!("The window could not be created.\n\n{e}")),
     }
 }
 
@@ -453,4 +466,12 @@ pub fn quit(app: &AppHandle) {
         shell.engine.stop();
         app.exit(0);
     });
+}
+
+
+fn error_box(title: &str, message: &str) {
+    #[cfg(windows)]
+    win::error_box(title, message);
+    #[cfg(target_os = "linux")]
+    eprintln!("{title}: {message}");
 }

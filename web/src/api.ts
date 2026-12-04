@@ -48,10 +48,11 @@ export interface OverlaySettings {
 }
 export type OverlayItem = 'personal' | 'squad' | 'squadShared' | 'session' | 'squadSession' | 'last' | 'treasures' | 'teamTreasures';
 export const OVERLAY_ITEMS: OverlayItem[] = ['personal', 'squad', 'squadShared', 'session', 'squadSession', 'last', 'treasures', 'teamTreasures'];
+export interface DiscordSettings { enabled: boolean; applicationId: string; showStatus: boolean; showPersonal: boolean; showSession: boolean; showLastMatch: boolean; showSquad: boolean }
 export interface AppSettings {
   demosFolder: string; demosFolderIsDefault: boolean; profile?: string; language: 'en' | 'fr'; timeFormat: 'auto' | '12' | '24';
   onboardingDone: boolean; minimizeToTray: boolean; startMinimized: boolean; launchWithWindows: boolean; launchWithFortnite: boolean;
-  overlay: OverlaySettings;
+  overlay: OverlaySettings; discord: DiscordSettings;
 }
 export interface PendingFile { fileName: string; reason: 'recording' | 'settling' }
 export interface FileOutcome { fileName: string; status: string; match?: { matchId: string; chests: number }; replaced: boolean; detail?: string }

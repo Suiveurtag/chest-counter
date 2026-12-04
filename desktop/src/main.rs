@@ -8,15 +8,25 @@ mod engine;
 mod hotkeys;
 mod overlay;
 mod shell;
+#[cfg(windows)]
 mod startup;
+#[cfg(target_os = "linux")]
+#[path = "startup_linux.rs"]
+mod startup;
+#[cfg(windows)]
 mod win;
+#[cfg(target_os = "linux")]
+mod linux;
 
 use std::path::{Path, PathBuf};
 
 use sha2::{Digest, Sha256};
 
 pub fn default_data_dir() -> PathBuf {
+    #[cfg(windows)]
     let appdata = std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
+    #[cfg(target_os = "linux")]
+    let appdata = linux::xdg_directory("XDG_DATA_HOME", ".local/share");
     appdata.join("ChestCounterSquad")
 }
 
@@ -25,7 +35,11 @@ fn full_path(p: &Path) -> PathBuf {
 }
 
 fn normalized(p: &Path) -> String {
-    full_path(p).display().to_string().trim_end_matches(['\\', '/']).to_uppercase()
+    let path = full_path(p);
+    #[cfg(windows)]
+    return path.display().to_string().trim_end_matches(['\\', '/']).to_uppercase();
+    #[cfg(target_os = "linux")]
+    return path.canonicalize().unwrap_or(path).display().to_string();
 }
 
 pub fn same_path(a: &Path, b: &Path) -> bool {
@@ -43,6 +57,7 @@ pub fn instance_key(data_dir: &Path) -> String {
 pub struct Args {
     pub data_dir: PathBuf,
     pub minimized: bool,
+    pub show: bool,
     pub standby: bool,
 }
 
@@ -53,10 +68,12 @@ fn parse_args() -> Args {
     Args {
         data_dir: full_path(&value("--data").map(PathBuf::from).unwrap_or_else(default_data_dir)),
         minimized: has("--minimized"),
+        show: has("--show"),
         standby: has("--standby"),
     }
 }
 
+#[cfg(windows)]
 fn main() {
     let args = parse_args();
     let key = instance_key(&args.data_dir);
@@ -79,3 +96,7 @@ fn main() {
     std::process::exit(code);
 }
 
+#[cfg(target_os = "linux")]
+fn main() {
+    std::process::exit(linux::run(parse_args()));
+}

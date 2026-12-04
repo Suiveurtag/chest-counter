@@ -5,7 +5,7 @@ node_modules/
 .tools/
 .ref/
 .ref-LICENSE.txt
-reference/
+/reference/
 *.user
 .vs/
 *.replay

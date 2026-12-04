@@ -7,11 +7,14 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 
+#[cfg(target_os = "linux")]
+use gtk::prelude::{GtkWindowExt, WidgetExt};
 use serde_json::Value;
 use tauri::webview::Color;
 use tauri::{AppHandle, LogicalSize, Manager, PhysicalPosition, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 use crate::shell::{self, ShellState};
+#[cfg(windows)]
 use crate::win;
 
 const LABEL: &str = "overlay";
@@ -39,7 +42,7 @@ fn window(app: &AppHandle) -> Option<WebviewWindow> {
 pub fn create(app: &AppHandle, shell: &ShellState) -> tauri::Result<()> {
     let url = Url::parse(&format!("{}overlay.html", shell.engine.url)).expect("engine url");
     let nav = shell.clone();
-    let w = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::External(url))
+    let builder = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::External(url))
         .title("Chest Counter overlay")
         .decorations(false)
         .transparent(true)
@@ -54,9 +57,12 @@ pub fn create(app: &AppHandle, shell: &ShellState) -> tauri::Result<()> {
         .data_directory(shell.webview_dir())
         .initialization_script(&shell.token_script())
         .disable_drag_drop_handler()
-        .on_navigation(move |url| nav.is_ours(url))
-        .build()?;
-    if let Ok(hwnd) = w.hwnd() {
+        .on_navigation(move |url| nav.is_ours(url));
+    let window = builder.build()?;
+    #[cfg(target_os = "linux")]
+    window.gtk_window()?.set_type_hint(gtk::gdk::WindowTypeHint::Utility);
+    #[cfg(windows)]
+    if let Ok(hwnd) = window.hwnd() {
         win::make_no_activate(hwnd.0 as _);
     }
     Ok(())
@@ -71,17 +77,31 @@ pub fn apply_settings(app: &AppHandle, settings: &Value) {
 
     let locked = o["locked"].as_bool().unwrap_or(false);
     let mut current = state.locked.lock().unwrap();
+    #[cfg(windows)]
     let mut lock_changed = false;
     if *current != Some(locked) {
         if let Some(w) = window(app) {
-            // Locked: clicks reach the game.
+            #[cfg(windows)]
             if w.set_ignore_cursor_events(locked).is_ok() {
                 *current = Some(locked);
                 lock_changed = true;
             }
+            #[cfg(target_os = "linux")]
+            {
+                let overlay = w.clone();
+                if w.run_on_main_thread(move || {
+                    if let Ok(gtk_window) = overlay.gtk_window() {
+                        let region = locked.then(gtk::cairo::Region::create);
+                        gtk_window.input_shape_combine_region(region.as_ref());
+                    }
+                }).is_ok() {
+                    *current = Some(locked);
+                }
+            }
         }
     }
     drop(current);
+    #[cfg(windows)]
     if lock_changed {
         // Toggling click-through changes native window styles. On Windows this can leave a transparent
         // always-on-top window visually blank until it is hidden and shown again, even though it stays visible.
@@ -153,11 +173,24 @@ fn update_visibility(app: &AppHandle) {
     }
     state.visible.store(wanted, Ordering::SeqCst);
     if wanted {
+        #[cfg(windows)]
         match w.hwnd() {
             Ok(hwnd) => win::show_no_activate(hwnd.0 as _),
             Err(_) => {
                 let _ = w.show();
             }
+        }
+        #[cfg(target_os = "linux")]
+        {
+            let _ = w.show();
+            let locked = *state.locked.lock().unwrap() == Some(true);
+            let overlay = w.clone();
+            let _ = w.run_on_main_thread(move || {
+                if let Ok(gtk_window) = overlay.gtk_window() {
+                    let region = locked.then(gtk::cairo::Region::create);
+                    gtk_window.input_shape_combine_region(region.as_ref());
+                }
+            });
         }
         let _ = w.set_always_on_top(true);
     } else {

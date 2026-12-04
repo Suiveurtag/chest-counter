@@ -42,7 +42,7 @@ internal static class Program
         string? Arg(string name) => args.SkipWhile(a => !a.Equals(name, StringComparison.OrdinalIgnoreCase)).Skip(1).FirstOrDefault();
 
         var dataDir = Path.GetFullPath(Arg("--data")
-            ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ChestCounterSquad"));
+            ?? Path.Combine(ChestEngine.UserDataRoot, "ChestCounterSquad"));
         var webRoot = Arg("--web") ?? Path.Combine(AppContext.BaseDirectory, "wwwroot");
 
         ChestEngine engine;
@@ -71,6 +71,8 @@ internal static class Program
 
         engine.Changed += topic => Send(new { @event = "changed", topic });
         engine.Start();
+        var discord = new DiscordPresence(engine);
+        discord.Start();
         Send(new { @event = "ready", url = server.Url, token = server.Token, obsUrl = server.ObsUrl });
 
         // Commands until "quit" or the end of stdin.
@@ -91,6 +93,7 @@ internal static class Program
         done:
         shell.CancelAll();
         server.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        discord.Dispose();
         engine.Dispose();
         return 0;
     }
@@ -124,7 +127,10 @@ internal sealed class PipeShell(ChestEngine engine) : IShell
     public void OpenPath(string path)
     {
         if (!Directory.Exists(path) && !File.Exists(path)) return;
-        var start = new ProcessStartInfo("explorer.exe") { UseShellExecute = true };
+        var start = new ProcessStartInfo(OperatingSystem.IsWindows() ? "explorer.exe" : "xdg-open")
+        {
+            UseShellExecute = OperatingSystem.IsWindows()
+        };
         start.ArgumentList.Add(path);
         try { Process.Start(start)?.Dispose(); }
         catch (Exception ex) { engine.Db.Log("warn", "shell", $"could not open {path}: {ex.Message}", DateTime.UtcNow); }

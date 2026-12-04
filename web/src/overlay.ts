@@ -614,7 +614,7 @@ let sizeQueued = false;
 function reportSize() {
   if (sizeQueued) return;
   sizeQueued = true;
-  requestAnimationFrame(() => {
+  const report = () => {
     sizeQueued = false;
     const box = root.getBoundingClientRect();
     const hasContent = !hud.hidden || !crew.hidden || result != null;
@@ -624,7 +624,10 @@ function reportSize() {
       return;
     }
     invoke('overlay_layout', { width: Math.ceil(box.width), height: Math.ceil(box.height), hasContent }).catch(() => { /* shell gone, or a browser */ });
-  });
+  };
+  // WebKit can pause animation frames until the overlay window is first shown.
+  if (preview) requestAnimationFrame(report);
+  else window.setTimeout(report, 16);
 }
 new ResizeObserver(reportSize).observe(root);
 

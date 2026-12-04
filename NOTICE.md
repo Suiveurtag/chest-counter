@@ -8,7 +8,7 @@ license texts are reproduced at the end of this file.
 | Code | From | How |
 |---|---|---|
 | `lib/FortniteReplayReader`, `lib/Unreal.Core`, `lib/Unreal.Encryption`, `lib/OozSharp` | [Shiqan/FortniteReplayDecompressor](https://github.com/Shiqan/FortniteReplayDecompressor), commit 76f74c1, MIT | Copied as patched by LED-N/Fortnite-ChestCounter. Each change is listed in [`lib/PATCHES.md`](lib/PATCHES.md). No further changes here. |
-| `src/ChestCounter.Engine/Reference/ReplayAnalyzer.cs`, `ReplayHeaderProbe.cs` | [LED-N/Fortnite-ChestCounter](https://github.com/LED-N/Fortnite-ChestCounter), MIT | Byte-identical copies: how chests, ammo boxes and containers are recognised and counted, and how a replay's readiness is probed. |
+| `src/ChestCounter.Engine/Reference/ReplayAnalyzer.cs`, `ReplayHeaderProbe.cs` | [LED-N/Fortnite-ChestCounter](https://github.com/LED-N/Fortnite-ChestCounter), MIT | ReplayAnalyzer.cs is copied from upstream at 21599bc. ReplayHeaderProbe.cs contains the probe from that revision's Tracker.cs. They count chests, ammo boxes and containers and probe replay readiness. |
 
 ## Adapted from the same reference (rewritten, not copied)
 

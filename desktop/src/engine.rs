@@ -3,6 +3,7 @@
 //! exits when its stdin closes, so it never outlives the shell, even when the shell is killed.
 
 use std::io::{BufRead, BufReader, Write};
+#[cfg(windows)]
 use std::os::windows::process::CommandExt;
 use std::path::Path;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
@@ -12,6 +13,7 @@ use std::time::{Duration, Instant};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
+#[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 /// What the engine says on stdout.
@@ -37,13 +39,15 @@ impl Engine {
     /// Starts the engine and waits for it to listen. Returns the engine and its stdout, which carries the events
     /// that follow "ready".
     pub fn start(exe: &Path, data_dir: &Path) -> Result<(Engine, BufReader<ChildStdout>), String> {
-        let mut child = Command::new(exe)
+        let mut command = Command::new(exe);
+        #[cfg(windows)]
+        command.creation_flags(CREATE_NO_WINDOW);
+        let mut child = command
             .arg("--data")
             .arg(data_dir)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::inherit())
-            .creation_flags(CREATE_NO_WINDOW)
             .spawn()
             .map_err(|e| format!("Could not start the engine ({}): {e}", exe.display()))?;
         let mut stdout = BufReader::new(child.stdout.take().expect("piped"));

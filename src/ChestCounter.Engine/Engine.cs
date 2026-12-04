@@ -36,7 +36,18 @@ public sealed record RecordingHint(string State, string? Detail);
 public sealed record ImportStatus(int Files, int Counted, int Duplicates, int NotCounted, int Incomplete, int Errors, int Waiting);
 
 public sealed record AppSettings(string DemosFolder, bool DemosFolderIsDefault, string? Profile, string Language, string TimeFormat,
-    bool OnboardingDone, bool MinimizeToTray, bool StartMinimized, bool LaunchWithWindows, bool LaunchWithFortnite, OverlaySettings Overlay);
+    bool OnboardingDone, bool MinimizeToTray, bool StartMinimized, bool LaunchWithWindows, bool LaunchWithFortnite, OverlaySettings Overlay, DiscordSettings Discord);
+
+public sealed record DiscordSettings
+{
+    public bool Enabled { get; init; }
+    public string ApplicationId { get; init; } = "1578529805836619878";
+    public bool ShowStatus { get; init; } = true;
+    public bool ShowPersonal { get; init; } = true;
+    public bool ShowSession { get; init; } = true;
+    public bool ShowLastMatch { get; init; } = true;
+    public bool ShowSquad { get; init; } = true;
+}
 
 public sealed record OverlaySettings
 {
@@ -130,7 +141,7 @@ public sealed record Diagnostics(Dictionary<string, int> FileCounts, List<FileRo
 /// </summary>
 public sealed class ChestEngine : IDisposable
 {
-    public const string AppVersion = "1.0.0";
+    public const string AppVersion = "2.1.0";
 
     private readonly EngineOptions _o;
     private readonly TrackerLoop _loop;
@@ -306,11 +317,54 @@ public sealed class ChestEngine : IDisposable
 
     // ---- settings ---------------------------------------------------------------------------------------------
 
-    public static string FortniteDemosFolder =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FortniteGame", "Saved", "Demos");
+    public static string UserDataRoot
+    {
+        get
+        {
+            if (!OperatingSystem.IsLinux())
+                return Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+            var xdg = Environment.GetEnvironmentVariable("XDG_DATA_HOME");
+            return Path.IsPathFullyQualified(xdg ?? "") ? xdg!
+                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "share");
+        }
+    }
+
+    public static string FortniteDemosFolder
+    {
+        get
+        {
+            var relative = Path.Combine("FortniteGame", "Saved", "Demos");
+            if (!OperatingSystem.IsLinux())
+                return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), relative);
+
+            var epicPrefix = Path.Combine(UserDataRoot, "com.epicgames.eglv2", "compat", "compatdata", "Fortnite", "pfx");
+            var winePrefix = Environment.GetEnvironmentVariable("WINEPREFIX");
+            foreach (var prefix in new[] { winePrefix, epicPrefix })
+            {
+                if (!Path.IsPathFullyQualified(prefix ?? "")) continue;
+                foreach (var user in new[] { "steamuser", Environment.UserName })
+                {
+                    var folder = Path.Combine(prefix!, "drive_c", "users", user, "AppData", "Local", relative);
+                    if (Directory.Exists(folder)) return folder;
+                }
+            }
+            return Path.Combine(epicPrefix, "drive_c", "users", "steamuser", "AppData", "Local", relative);
+        }
+    }
 
     private string DefaultFolder => _o.DefaultDemosFolder ?? FortniteDemosFolder;
-    public string DemosFolder => Db.GetSetting("demosFolder") is { Length: > 0 } f ? f : DefaultFolder;
+    private string? CustomDemosFolder
+    {
+        get
+        {
+            var folder = Db.GetSetting("demosFolder");
+            if (string.IsNullOrEmpty(folder)) return null;
+            if (OperatingSystem.IsLinux() && Regex.IsMatch(folder, @"^(?:[A-Za-z]:[\\/]|\\\\)"))
+                return null; // A Windows profile can still point to its old drive.
+            return folder;
+        }
+    }
+    public string DemosFolder => CustomDemosFolder ?? DefaultFolder;
 
     private bool Flag(string key, bool fallback = false) => Db.GetSetting(key) is { } v ? v == "1" : fallback;
 
@@ -323,9 +377,18 @@ public sealed class ChestEngine : IDisposable
         }
     }
 
-    public AppSettings Settings => new(DemosFolder, Db.GetSetting("demosFolder") is not { Length: > 0 }, Db.GetSetting("profile"),
+    public DiscordSettings Discord
+    {
+        get
+        {
+            try { return Db.GetSetting("discord") is { } json ? Wire.Deserialize<DiscordSettings>(json) ?? new() : new(); }
+            catch { return new(); }
+        }
+    }
+
+    public AppSettings Settings => new(DemosFolder, CustomDemosFolder == null, Db.GetSetting("profile"),
         Db.GetSetting("language") ?? "en", Db.GetSetting("timeFormat") ?? "auto", Flag("onboardingDone"), Flag("minimizeToTray", true),
-        Flag("startMinimized"), Flag("launchWithWindows"), Flag("launchWithFortnite"), Overlay);
+        Flag("startMinimized"), Flag("launchWithWindows"), Flag("launchWithFortnite"), Overlay, Discord);
 
     /// <summary>Applies the settings present in <paramref name="patch"/> (others are left as they are).</summary>
     public void UpdateSettings(Dictionary<string, System.Text.Json.JsonElement> patch)
@@ -348,6 +411,10 @@ public sealed class ChestEngine : IDisposable
                     break;
                 case "onboardingDone" or "minimizeToTray" or "startMinimized" or "launchWithWindows" or "launchWithFortnite":
                     Db.SetSetting(key, value.GetBoolean() ? "1" : "0");
+                    break;
+                case "discord":
+                    var discord = JsonSerializer.Deserialize<DiscordSettings>(value.GetRawText(), Wire.Json) ?? new();
+                    Db.SetSetting("discord", Wire.Serialize(discord with { ApplicationId = new string((discord.ApplicationId ?? "").Where(char.IsAsciiDigit).Take(20).ToArray()) }));
                     break;
                 case "overlay":
                     var o = System.Text.Json.JsonSerializer.Deserialize<OverlaySettings>(value.GetRawText(), Wire.Json) ?? new();

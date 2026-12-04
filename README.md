@@ -1,6 +1,6 @@
 # Chest Counter Squad
 
-A Windows app that counts the chests you open in Fortnite Battle Royale, and adds up your squad's chests across
+A desktop app for Windows and Linux that counts the chests you open in Fortnite Battle Royale, and adds up your squad's chests across
 everyone's PCs.
 
 It reads the replay files Fortnite writes at the end of each match. It never touches the game process, reads no
@@ -34,7 +34,8 @@ memory, and injects nothing. The in-game counter is an ordinary always-on-top wi
   It shows over windowed and borderless Fortnite, not over exclusive fullscreen.
 - **OBS source.** `http://127.0.0.1:47821/obs` is a transparent page with the same figures. Add it as a Browser
   source.
-- **Background mode.** Runs from the tray. It can start with Windows, or start when Fortnite starts.
+- **Discord Rich Presence.** Optionally share match status, personal and session totals, the last match and squad totals. Enable it in Settings. Discord desktop must be running.
+- **Background mode.** Runs from the tray. It can start at login, or start when Fortnite starts.
 
 ## Limits (read these)
 
@@ -58,9 +59,9 @@ These come from what a replay file contains. The app documents them instead of e
 
 ### Verification status
 
-- The replay analyzer is the reference project's code, kept byte-identical
-  (`src/ChestCounter.Engine/Reference/`). **In this repository it has only been run on synthetic fixture replays,
-  never on a real Fortnite replay.** Cross-device matching by `GameSessionId` is likewise unverified on real data.
+- On Linux, the analyzer read the public Chapter 5 Season 5 fixture from FortniteReplayDecompressor.
+  The fixture's mode was excluded by the app's Battle Royale rules. Current-season replays and cross-device
+  matching by `GameSessionId` have yet to be verified on Linux.
 - The Docker image of the squad server **has never been built** here (no Docker on the development PC). The server
   itself runs and is covered by integration tests.
 - The desktop shell is now Tauri (`desktop/`). On Windows 11: the main window, the overlay, its two shortcuts
@@ -69,6 +70,44 @@ These come from what a replay file contains. The app documents them instead of e
   checked yet in the Tauri version.** "Start with Windows" and "start with Fortnite" were not exercised end to end.
 
 ## Install and run
+
+### Linux (CachyOS)
+
+Extract `ChestCounterSquad-linux-x64.tar.gz` and run `./ChestCounterSquad --show` from the extracted
+folder. Keep the `engine` folder next to it. On CachyOS the desktop app needs `webkit2gtk-4.1`,
+`gtk3`, `libayatana-appindicator` and `xdg-utils`. On Wayland it uses `xorg-xwayland` for overlay
+positioning. Keep Fortnite windowed or borderless for the overlay.
+
+The official Epic Games Launcher’s Proton replay folder is detected automatically. Its usual location is
+`${XDG_DATA_HOME:-$HOME/.local/share}/com.epicgames.eglv2/compat/compatdata/Fortnite/pfx/drive_c/users/steamuser/AppData/Local/FortniteGame/Saved/Demos`.
+You can also select your replay folder in Settings. If set, `WINEPREFIX` is checked first.
+
+To move an existing **Squad** profile over, close the app and copy `history.db`, `content.json`
+and `treasure-images/` into `${XDG_DATA_HOME:-$HOME/.local/share}/ChestCounterSquad`.
+Use a fresh destination or back up your existing profile before copying. For the original Chest Counter,
+use Settings → Import from the original Chest Counter with its `data.json`.
+
+Desktop startup uses XDG Autostart. The shortcut plugin uses X11. On Wayland, a compositor can run
+`ChestCounterSquad --toggle-overlay` and `ChestCounterSquad --lock-overlay` for its global bindings
+while Chest Counter is running. Use the full path to the executable and the same `--data` argument
+if you use a custom profile. The OBS source is available on Linux too.
+
+On Hyprland with Lua configuration, this rule keeps the overlay floating across workspaces on its
+monitor without stealing focus:
+
+```lua
+hl.window_rule({
+  match = { initial_title = "^Chest Counter overlay$" },
+  float = true,
+  pin = true,
+  no_initial_focus = true,
+  no_focus = true,
+  no_blur = true,
+  no_shadow = true,
+})
+```
+
+### Windows
 
 Download `ChestCounterSquad-win-x64.zip`, unzip it anywhere, run `ChestCounterSquad.exe` (keep the `engine`
 folder next to it). Nothing else is needed on Windows 10 or 11: the .NET runtime is bundled in the engine, and the
@@ -138,7 +177,10 @@ variables.
 
 ## Build from source
 
-Requirements: .NET SDK 10, Node.js 20 or newer, Rust (stable, MSVC toolchain) with the Visual Studio C++ Build
+On Linux, use .NET SDK 10, Node.js 20+, and current stable Rust. On CachyOS install the desktop dependencies above, plus
+`base-devel` and `pkgconf`. Run `./build/publish-linux.sh` to build the desktop archive in `dist/`.
+
+On Windows, requirements: .NET SDK 10, Node.js 20 or newer, Rust (stable, MSVC toolchain) with the Visual Studio C++ Build
 Tools. On the development PC .NET and Node are portable copies under `.tools/`.
 
 ```bash
@@ -197,7 +239,7 @@ Then open `http://127.0.0.1:47821/?token=dev`. For hot reload, also run `npm --p
 | `src/ChestCounter.Server` | Self-hosted squad server (ASP.NET Core minimal API, SQLite, WebSocket push) |
 | `src/ChestCounter.LocalApi` | Loopback HTTP API and the OBS page |
 | `src/ChestCounter.Host` | The engine as a windowless process the shell starts (JSON lines over stdin/stdout) |
-| `desktop/` | Windows shell (Tauri, Rust): main window, tray, overlay window, shortcuts, startup |
+| `desktop/` | Desktop shell (Tauri, Rust): main window, tray, overlay window, shortcuts, startup |
 | `web/` | The interface and the overlay page (React, TypeScript, Vite) |
 | `tools/DevHost` | Fixture-data host for interface work |
 | `tests/` | xUnit tests: engine, aggregation, server API, sync end to end |

@@ -1,0 +1,26 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build and test
+        shell: pwsh
+        run: ./build/publish.ps1
+      - name: Upload Windows packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: Get-ChildItem dist/*.zip | ForEach-Object { gh release upload ${{ github.ref_name }} $_.FullName --clobber; if ($LASTEXITCODE) { exit $LASTEXITCODE } }

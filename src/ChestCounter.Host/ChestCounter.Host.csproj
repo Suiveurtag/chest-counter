@@ -12,6 +12,9 @@
     <AllowedReferenceRelatedFileExtensions>.pdb</AllowedReferenceRelatedFileExtensions>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="ChestCounter.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\ChestCounter.LocalApi\ChestCounter.LocalApi.csproj" />
   </ItemGroup>
   <ItemGroup>

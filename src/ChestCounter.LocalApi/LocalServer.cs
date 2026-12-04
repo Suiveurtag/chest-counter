@@ -81,7 +81,7 @@ public sealed class LocalServer : IAsyncDisposable
     {
         // A fixed port keeps the OBS address stable; fall back to any free one when it is taken.
         Port = port ?? (PortFree(DefaultPort) ? DefaultPort : 0);
-        var builder = WebApplication.CreateSlimBuilder();
+        var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { ContentRootPath = AppContext.BaseDirectory });
         builder.Logging.ClearProviders();
         builder.WebHost.ConfigureKestrel(k => k.Listen(IPAddress.Loopback, Port));
         var app = builder.Build();
@@ -158,7 +158,7 @@ public sealed class LocalServer : IAsyncDisposable
     private void MapApi(WebApplication app)
     {
         var e = _engine;
-        var originalData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ChestCounter", "data.json");
+        var originalData = Path.Combine(ChestEngine.UserDataRoot, "ChestCounter", "data.json");
         app.MapGet("/api/state", () => Json(e.GetState()));
         app.MapGet("/api/matches", (string? from, string? to, long? session, string? counted, int? limit, int? offset) =>
             Json(e.GetMatches(Date(from), Date(to), session, counted switch { "all" => null, "false" => false, _ => true }, limit ?? 200, offset ?? 0)));

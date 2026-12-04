@@ -44,6 +44,21 @@ export function Settings({ state, patch }: PageProps) {
       <OverlaySection state={state} patch={patch} />
 
       <section className="panel setting-list">
+        <h2>{t('discord.title')}</h2>
+        <Switch checked={s.discord.enabled} onChange={(v) => patch({ discord: { ...s.discord, enabled: v } })}>{t('discord.enabled')}</Switch>
+        <div className="field">
+          <label htmlFor="discord-app-id">{t('discord.appId')}</label>
+          <input id="discord-app-id" className="input" inputMode="numeric" value={s.discord.applicationId} onChange={(e) => patch({ discord: { ...s.discord, applicationId: e.target.value.replace(/\D/g, '').slice(0, 20) } })} />
+          <p className="note mute">{t('discord.hint')}</p>
+        </div>
+        {(['showStatus', 'showPersonal', 'showSession', 'showLastMatch', 'showSquad'] as const).map((key) => (
+          <Switch key={key} checked={s.discord[key]} onChange={(v) => patch({ discord: { ...s.discord, [key]: v } })}>{t(`discord.${key}`)}</Switch>
+        ))}
+        <p className="note mute">{t('discord.limits')}</p>
+      </section>
+
+
+      <section className="panel setting-list">
         <h2>{t('settings.startup')}</h2>
         <Switch checked={s.launchWithWindows} onChange={(v) => patch({ launchWithWindows: v })}>{t('settings.launchWindows')}</Switch>
         <Switch checked={s.launchWithFortnite} onChange={(v) => patch({ launchWithFortnite: v })} hint={t('settings.launchFortniteHint')}>{t('settings.launchFortnite')}</Switch>
